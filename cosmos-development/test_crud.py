@@ -99,6 +99,7 @@ with CosmosDB() as db:
 
     print("\nQUERY successful")
     print("Documents found:", len(results))
+    print("Documents:", results)
 
 
     # Inspect before deleting
