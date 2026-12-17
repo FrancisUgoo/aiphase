@@ -1,4 +1,5 @@
 from cosmos_repository import CosmosRepository
+from query_utils import extract_search_terms
 
 
 class RetrievalService:
@@ -86,6 +87,82 @@ class RetrievalService:
                 "value": embedding_result["dimensions"]
             }
         ]
+
+        return self.repository.query(
+            query=query,
+            parameters=parameters,
+            partition_key=self.workspace_id
+        )
+
+
+    def full_text_search(self, question, top_k=3):
+
+        if not question.strip():
+            raise ValueError("Question cannot be empty.")
+
+        if not 1 <= top_k <= 100:
+            raise ValueError("Invalid top_k value.")
+
+        search_terms = extract_search_terms(question, len(question.split()))
+
+        if not search_terms:
+            return []
+
+        term_placeholders = ", ".join(
+            f"@term{i}"
+            for i in range(len(search_terms))
+        )
+
+        query = f"""
+            SELECT TOP @top_k
+                c.id,
+                c.notebook_id,
+                c.section_id,
+                c.page_id,
+                c.notebook_title,
+                c.section_title,
+                c.page_title,
+                c.text,
+                c.context,
+                c.source_url
+
+            FROM c
+
+            WHERE c.workspace_id = @workspace_id
+                AND c.tenant_id = @tenant_id
+                AND c.is_active = true
+                AND FullTextContainsAny(
+                    c.text,
+                    {term_placeholders}
+                )
+
+            ORDER BY RANK FullTextScore(
+                c.text,
+                {term_placeholders}
+            )
+        """
+
+        parameters = [
+            {
+                "name": "@top_k",
+                "value": top_k
+            },
+            {
+                "name": "@workspace_id",
+                "value": self.workspace_id
+            },
+            {
+                "name": "@tenant_id",
+                "value": self.tenant_id
+            }
+        ]
+
+        for i, term in enumerate(search_terms):
+
+            parameters.append({
+                "name": f"@term{i}",
+                "value": term
+            })
 
         return self.repository.query(
             query=query,
