@@ -64,3 +64,17 @@ class CosmosRepository:
                 partition_key=partition_key
             )
         )
+
+
+    def ranked_query(
+        self,
+        query: str,
+        parameters: list
+    ):
+        return list(
+            self.container.query_items(
+                query=query,
+                parameters=parameters,
+                enable_cross_partition_query=True
+            )
+        )
