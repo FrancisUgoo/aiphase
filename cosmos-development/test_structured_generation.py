@@ -33,7 +33,7 @@ Use exactly this response structure:
 }
 
 QUESTION:
-How often must medical equipment undergo maintenance?
+How frequent should medical equipment undergo maintenance?
 
 EVIDENCE:
 Source S1:
