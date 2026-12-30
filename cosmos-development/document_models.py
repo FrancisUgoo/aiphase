@@ -2,6 +2,13 @@ from datetime import datetime, timezone, timedelta
 
 from document_utils import utc_now, new_id, deterministic_id
 
+from evidence_metadata import (
+    create_provenance,
+    create_authorship,
+    create_temporal_metadata,
+    validate_evidence_metadata
+)
+
 
 def permission_policy(mode="inherit"):
 
@@ -249,8 +256,22 @@ def create_chunk(
     embedding_result,
     content_type="text",
     context="",
-    source_id="page-text"
+    source_id="page-text",
+    provenance=None,
+    authorship=None,
+    temporal=None
 ):
+    """
+    Create a searchable evidence chunk with preserved provenance,
+    authorship and temporal metadata.
+
+    Existing deterministic chunk identity and embedding fields
+    remain unchanged.
+    """
+
+    # -----------------------------------------
+    # 1. Preserve existing deterministic ID.
+    # -----------------------------------------
 
     chunk_id = deterministic_id(
         notebook["tenant_id"],
@@ -259,6 +280,101 @@ def create_chunk(
         "chunk",
         f"{page['id']}:{content_type}:{source_id}:{chunk_index}"
     )
+
+    # -----------------------------------------
+    # 2. Generate one ingestion timestamp.
+    # -----------------------------------------
+
+    ingested_at = utc_now()
+
+    # -----------------------------------------
+    # 3. Prepare default provenance.
+    # -----------------------------------------
+
+    if provenance is None:
+
+        is_image_content = content_type in {
+            "image",
+            "ocr",
+            "image_ocr"
+        }
+
+        provenance = create_provenance(
+            source_type=notebook["source_type"],
+
+            source_connection_id=notebook[
+                "source_connection_id"
+            ],
+
+            source_item_id=(
+                source_id
+                if is_image_content and source_id != "page-text"
+                else page["id"]
+            ),
+
+            source_item_type=(
+                "image" if is_image_content else "page_text"
+            ),
+
+            source_url=page.get(
+                "source", {}
+            ).get("web_url"),
+
+            source_locator={
+                "notebook_id": notebook["id"],
+                "section_id": section["id"],
+                "page_id": page["id"],
+                "chunk_index": chunk_index,
+                "content_type": content_type,
+                "source_id": source_id
+            },
+
+            asset_reference=None,
+
+            extraction_method=(
+                "ocr" if is_image_content else "native_text"
+            )
+        )
+
+    # -----------------------------------------
+    # 4. Prepare default authorship.
+    # -----------------------------------------
+
+    if authorship is None:
+
+        authorship = create_authorship()
+
+    # -----------------------------------------
+    # 5. Prepare default temporal metadata.
+    # -----------------------------------------
+
+    if temporal is None:
+
+        temporal = create_temporal_metadata(
+            source_created_at=page.get(
+                "source_created_at"
+            ),
+
+            source_modified_at=page.get(
+                "source_modified_at"
+            ),
+
+            recorded_at=ingested_at
+        )
+
+    # -----------------------------------------
+    # 6. Validate all metadata.
+    # -----------------------------------------
+
+    validate_evidence_metadata(
+        provenance,
+        authorship,
+        temporal
+    )
+
+    # -----------------------------------------
+    # 7. Create the complete chunk.
+    # -----------------------------------------
 
     return {
         **base_document(
@@ -275,11 +391,15 @@ def create_chunk(
         "section_title": section["title"],
         "page_title": page["title"],
 
+        # Existing source fields preserved.
         "source_type": notebook["source_type"],
         "source_connection_id":
             notebook["source_connection_id"],
 
-        "source_url": page["source"]["web_url"],
+        "source_url": page.get(
+            "source", {}
+        ).get("web_url"),
+
         "source_id": source_id,
 
         "chunk_index": chunk_index,
@@ -288,11 +408,18 @@ def create_chunk(
         "text": text,
         "context": context,
 
+        # Existing embedding architecture preserved.
         "embedding": embedding_result["embedding"],
         "embedding_model": embedding_result["model"],
         "embedding_dimensions":
             embedding_result["dimensions"],
 
+        # New extended evidence metadata.
+        "provenance": provenance,
+        "authorship": authorship,
+        "temporal": temporal,
+
+        # Existing permission architecture preserved.
         "effective_permissions": {
             "allow_all": False,
             "allowed_user_ids": [],
@@ -304,11 +431,16 @@ def create_chunk(
         "permission_status": "pending",
         "permission_revision": None,
 
+        # Existing versioning preserved.
         "content_version": page["content_version"],
         "pipeline_version": 1,
 
-        "source_modified_at": page["source_modified_at"],
-        "last_ingested_at": utc_now()
+        # Existing top-level timestamps preserved.
+        "source_modified_at": page.get(
+            "source_modified_at"
+        ),
+
+        "last_ingested_at": ingested_at
     }
 
 

@@ -47,12 +47,27 @@ class RetrievalService:
                 c.notebook_id,
                 c.section_id,
                 c.page_id,
+
                 c.notebook_title,
                 c.section_title,
                 c.page_title,
+
                 c.text,
                 c.context,
+
+                -- Existing source information.
+                c.source_type,
+                c.source_connection_id,
                 c.source_url,
+                c.source_id,
+                c.content_type,
+
+                -- Extended evidence metadata.
+                c.provenance,
+                c.authorship,
+                c.temporal,
+
+                -- Vector similarity.
                 VectorDistance(
                     c.embedding,
                     @query_embedding
@@ -137,12 +152,26 @@ class RetrievalService:
                 c.notebook_id,
                 c.section_id,
                 c.page_id,
+
                 c.notebook_title,
                 c.section_title,
                 c.page_title,
+
                 c.text,
                 c.context,
-                c.source_url
+
+                -- Existing source information.
+                c.source_type,
+                c.source_connection_id,
+                c.source_url,
+                c.source_id,
+                c.content_type,
+
+                -- Extended evidence metadata.
+                c.provenance,
+                c.authorship,
+                c.temporal
+
                 {embedding_projection}
 
             FROM c
@@ -240,12 +269,23 @@ class RetrievalService:
                 c.notebook_id,
                 c.section_id,
                 c.page_id,
+
                 c.notebook_title,
                 c.section_title,
                 c.page_title,
+
                 c.text,
                 c.context,
-                c.source_url
+
+                c.source_type,
+                c.source_connection_id,
+                c.source_url,
+                c.source_id,
+                c.content_type,
+
+                c.provenance,
+                c.authorship,
+                c.temporal
 
             FROM c
 
@@ -509,6 +549,27 @@ class RetrievalService:
             if chunk_id in candidates:
 
                 candidate = candidates[chunk_id]
+
+                # Preserve extended metadata from either
+                # retrieval branch without overwriting
+                # existing populated values.
+
+                metadata_fields = (
+                    "source_type",
+                    "source_connection_id",
+                    "source_url",
+                    "source_id",
+                    "content_type",
+                    "provenance",
+                    "authorship",
+                    "temporal"
+                )
+
+                for field in metadata_fields:
+
+                    if candidate.get(field) is None:
+
+                        candidate[field] = chunk.get(field)
 
                 if candidate["full_text_rank"] is None:
 

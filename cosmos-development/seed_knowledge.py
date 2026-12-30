@@ -3,6 +3,8 @@ from cosmos_repository import CosmosRepository
 from ai_client import AIClient
 from document_utils import utc_now, deterministic_id
 
+from evidence_metadata import validate_evidence_metadata
+
 from document_models import (
     create_source_connection,
     create_notebook,
@@ -204,6 +206,13 @@ with CosmosDB() as db:
                 chunk_index=0,
                 text=text,
                 embedding_result=embedding_result
+            )
+
+            # Verify extended evidence metadata before persistence.
+            validate_evidence_metadata(
+                chunk["provenance"],
+                chunk["authorship"],
+                chunk["temporal"]
             )
 
             save(chunks, chunk, WORKSPACE_ID)
